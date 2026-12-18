@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'daily-report:' + self.registration.scope + ':';
-const CACHE_NAME = CACHE_PREFIX + 'v20261219-1';
+const CACHE_NAME = CACHE_PREFIX + 'v20261219-2';
 const CORE = ['./', './index.html', './manifest.json'];
 const OPTIONAL = ['./icon-180.png', './icon-192.png', './icon-512.png'];
 const ASSETS = [...CORE, ...OPTIONAL];

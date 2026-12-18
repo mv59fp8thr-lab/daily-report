@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#153039">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="日報">
-<meta name="app-version" content="v1">
+<meta name="app-version" content="v2">
 <link rel="manifest" href="./manifest.json">
 <link rel="apple-touch-icon" href="./icon-180.png">
 <title>日報管理</title>
@@ -49,7 +49,19 @@ textarea{resize:vertical;min-height:85px;line-height:1.5}
 .empty{padding:26px 16px;text-align:center;background:#fff;border-radius:14px;color:var(--muted)}
 footer{margin:18px 0 0;border-top:1px solid var(--line);padding:14px 0;color:var(--muted);font-size:13px}
 .footer-row{display:flex;justify-content:space-between;align-items:center;gap:10px}.footer-row button{font-size:14px}
-@media(max-width:380px){main{padding-left:12px;padding-right:12px}.card{padding:15px}.fields{gap:9px}.fields.three{grid-template-columns:1fr 1fr}.fields.three .field:first-child{grid-column:1/-1}}
+@media(max-width:420px){main{padding-left:12px;padding-right:12px}.card{padding:15px}.fields{gap:9px}.fields.three{grid-template-columns:1fr 1fr}.fields.three .field:first-child{grid-column:1/-1}}
+/* LINE sharing */
+.line-btn{background:#06c755;color:#073e21;font-weight:800;min-height:52px}
+.report-actions{flex-wrap:wrap}.report-actions .line-btn{min-height:44px}
+dialog{width:min(92vw,520px);max-height:85vh;margin:auto;border:1px solid var(--line);border-radius:16px;background:white;color:var(--ink);padding:18px;overflow:auto}
+dialog::backdrop{background:#102a32aa}
+.share-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.share-head h2{margin:0}.share-head button{font-size:14px;padding:8px 12px}
+#shareText{min-height:255px;white-space:pre-wrap;font-size:15px}
+.share-actions{display:flex;gap:9px;margin-top:12px;flex-wrap:wrap}
+.share-actions button,.share-actions a{flex:1;min-width:110px;text-align:center;font:inherit;font-size:15px;font-weight:750;border-radius:10px;min-height:46px;padding:12px;text-decoration:none;display:flex;align-items:center;justify-content:center}
+.share-actions a{background:#06c755;color:#073e21}.share-actions button{background:#e1eae9;color:var(--ink)}
+#shareMessage{margin:9px 0 0;font-size:13px;color:var(--muted)}
 </style>
 </head>
 <body>
@@ -72,7 +84,7 @@ footer{margin:18px 0 0;border-top:1px solid var(--line);padding:14px 0;color:var
 <section class="card">
 <h2>客数・来店</h2>
 <div class="fields three">
-<label class="field">客数<div class="amount"><input id="customers" inputmode="numeric" maxlength="6" placeholder="0" autocomplete="off"><span>人</span></div></label>
+<label class="field">客数（総合計）<div class="amount"><input id="customers" inputmode="numeric" maxlength="6" placeholder="0" autocomplete="off"><span>人</span></div></label>
 <label class="field">来店人数<div class="amount"><input id="visitors" inputmode="numeric" maxlength="6" placeholder="0" autocomplete="off"><span>人</span></div></label>
 <label class="field">ビラ人数<div class="amount"><input id="flyers" inputmode="numeric" maxlength="6" placeholder="0" autocomplete="off"><span>人</span></div></label>
 </div>
@@ -86,7 +98,7 @@ footer{margin:18px 0 0;border-top:1px solid var(--line);padding:14px 0;color:var
 <label class="field">経費合計<div class="amount"><input id="expenses" inputmode="numeric" maxlength="10" placeholder="0" autocomplete="off"><span>円</span></div></label>
 <label class="field" style="margin-top:13px" for="expenseNote">経費内訳（任意）<textarea id="expenseNote" maxlength="3000" placeholder="例：消耗品、仕入れなど"></textarea></label>
 </section>
-<div class="save-row"><button type="submit" class="primary">日報を保存</button></div>
+<div class="save-row"><button type="submit" class="primary">日報を保存</button><button type="button" id="shareCurrent" class="line-btn">LINEで送る</button></div>
 <p id="entryMessage" class="message" role="status"></p>
 </form>
 </section>
@@ -96,8 +108,15 @@ footer{margin:18px 0 0;border-top:1px solid var(--line);padding:14px 0;color:var
 <div id="reportList"></div>
 <p id="historyMessage" class="message" role="status"></p>
 </section>
-<footer><div class="footer-row"><span>日報アプリ v1</span><button type="button" id="updateApp">キャッシュ更新</button></div><p id="cacheMessage" role="status" class="message"></p></footer>
+<footer><div class="footer-row"><span>日報アプリ v2</span><button type="button" id="updateApp">キャッシュ更新</button></div><p id="cacheMessage" role="status" class="message"></p></footer>
 </main>
+<dialog id="shareDialog" aria-labelledby="shareTitle">
+<div class="share-head"><h2 id="shareTitle">LINEに送る日報</h2><button type="button" id="closeShare">閉じる</button></div>
+<p class="hint" style="margin:0 0 12px">内容を確認して、LINEで送信先の友だちやグループを選んでください。</p>
+<textarea id="shareText" readonly aria-label="LINEに送信する日報の内容"></textarea>
+<div class="share-actions"><button type="button" id="copyShare">日報をコピー</button><a id="openLine" href="https://line.me/R/">LINEを開く</a></div>
+<p id="shareMessage" role="status"></p>
+</dialog>
 <script>
 'use strict';
 const el=id=>document.getElementById(id);
@@ -134,11 +153,57 @@ function view(name){el('entryView').hidden=name!=='entry';el('historyView').hidd
 el('entryTab').addEventListener('click',()=>view('entry'));
 el('historyTab').addEventListener('click',()=>{storeDraft();el('historyMonth').value=selectedDate.slice(0,7);view('history');});
 el('historyMonth').addEventListener('change',renderHistory);
+function reportText(date, raw){
+ const r=normalize(raw);
+ return [
+  '【日報】 '+date.replace(/-/g,'/'),
+  '',
+  '売り上げ（税込）：'+display(r.gross,yen),
+  '売り上げ（税抜）：'+display(r.net,yen),
+  '客数（総合計）：'+display(r.customers,people),
+  '来店人数：'+display(r.visitors,people),
+  'ビラ人数：'+display(r.flyers,people),
+  '',
+  '出勤者：'+(r.staff.trim()||'未入力'),
+  '経費：'+display(r.expenses,yen),
+  '経費内訳：'+(r.expenseNote.trim()||'なし')
+ ].join('\n');
+}
+function shareUrl(message){
+ const text=typeof message.toWellFormed==='function'?message.toWellFormed():message.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g,'�');
+ return 'https://line.me/R/share?text='+encodeURIComponent(text);
+}
+function shareReport(date,record){
+ const message=reportText(date,record);
+ el('shareText').value=message;
+ el('openLine').href=shareUrl(message);
+ el('shareMessage').textContent='LINEが開かない場合は、日報をコピーしてトークに貼り付けられます。';
+ const dialog=el('shareDialog');
+ if(!dialog.open)dialog.showModal();
+}
+el('shareCurrent').addEventListener('click',()=>{
+ const report=snapshot();
+ if(fields.every(k=>report[k]==='')){el('entryMessage').textContent='送信する日報の内容を入力してください。';return;}
+ shareReport(selectedDate,report);
+});
+el('closeShare').addEventListener('click',()=>el('shareDialog').close());
+el('copyShare').addEventListener('click',async()=>{
+ const input=el('shareText');
+ try{
+  if(!navigator.clipboard?.writeText)throw Error('Clipboard unavailable');
+  await navigator.clipboard.writeText(input.value);
+  el('shareMessage').textContent='日報をコピーしました。LINEのトークに貼り付けて送信してください。';
+ }catch{
+  input.focus();input.select();
+  let copied=false;try{copied=document.execCommand('copy');}catch{}
+  el('shareMessage').textContent=copied?'日報をコピーしました。':'文章を選択したので、コピーを押してください。';
+ }
+});
 function monthRecords(){return Object.entries(data.reports).filter(([date])=>date.startsWith(el('historyMonth').value+'-')).sort(([a],[b])=>b.localeCompare(a));}
 function node(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
 function renderHistory(){
  const list=el('reportList'),summary=el('monthlySummary'),records=monthRecords();list.replaceChildren();summary.replaceChildren();el('historyMessage').textContent='';
- for(const [title,key,fmt] of [['月間売り上げ（税込）','gross',yen],['月間売り上げ（税抜）','net',yen],['月間客数','customers',people],['月間経費','expenses',yen]]){
+ for(const [title,key,fmt] of [['月間売り上げ（税込）','gross',yen],['月間売り上げ（税抜）','net',yen],['月間客数（総合計）','customers',people],['月間経費','expenses',yen]]){
   const metric=node('div',undefined,'metric');metric.append(node('span',title),node('strong',fmt(records.reduce((sum,[,r])=>sum+number(r[key]),0))));summary.append(metric);
  }
  if(!records.length){list.append(node('div','この月の日報はまだありません。','empty'));return;}
@@ -146,16 +211,16 @@ function renderHistory(){
   const r=normalize(raw),card=node('article',undefined,'report-card'),head=node('div',undefined,'report-head');
   head.append(node('strong',date.replace(/-/g,'/')),node('strong',display(r.gross,yen),'sales'));card.append(head);
   const info=node('div',undefined,'report-data');
-  for(const [label,value,wide] of [['税抜売り上げ',display(r.net,yen)],['経費',display(r.expenses,yen)],['客数',display(r.customers,people)],['来店人数',display(r.visitors,people)],['ビラ人数',display(r.flyers,people)],['出勤者',r.staff||'未入力',true],['経費内訳',r.expenseNote||'なし',true]]){
+  for(const [label,value,wide] of [['税抜売り上げ',display(r.net,yen)],['経費',display(r.expenses,yen)],['客数（総合計）',display(r.customers,people)],['来店人数',display(r.visitors,people)],['ビラ人数',display(r.flyers,people)],['出勤者',r.staff||'未入力',true],['経費内訳',r.expenseNote||'なし',true]]){
    const item=node('div',undefined,wide?'wide':'');item.append(node('span',label),node('div',value));info.append(item);
   }
   card.append(info);
   const actions=node('div',undefined,'report-actions'),edit=node('button','編集'),remove=node('button','削除','danger');edit.type=remove.type='button';
-  edit.addEventListener('click',()=>{loadDate(date);view('entry');});remove.addEventListener('click',()=>{if(!confirm(date+'の日報を削除しますか？'))return;const previous=data.reports[date],draft=data.drafts[date];delete data.reports[date];delete data.drafts[date];if(!persist()){data.reports[date]=previous;if(draft)data.drafts[date]=draft;el('historyMessage').textContent='削除できませんでした。';return;}if(date===selectedDate)loadDate(date);renderHistory();el('historyMessage').textContent='日報を削除しました。';});actions.append(edit,remove);card.append(actions);list.append(card);
+  edit.addEventListener('click',()=>{loadDate(date);view('entry');});remove.addEventListener('click',()=>{if(!confirm(date+'の日報を削除しますか？'))return;const previous=data.reports[date],draft=data.drafts[date];delete data.reports[date];delete data.drafts[date];if(!persist()){data.reports[date]=previous;if(draft)data.drafts[date]=draft;el('historyMessage').textContent='削除できませんでした。';return;}if(date===selectedDate)loadDate(date);renderHistory();el('historyMessage').textContent='日報を削除しました。';});const share=node('button','LINEで送る','line-btn');share.type='button';share.addEventListener('click',()=>shareReport(date,r));actions.append(edit,remove,share);card.append(actions);list.append(card);
  }
 }
 function csvCell(value){let s=String(value??'');if(/^\s*[=+@-]/.test(s)||/^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
-function csvFor(records){const rows=[['営業日','売り上げ(税込)','売り上げ(税抜)','客数','来店人数','ビラ人数','出勤者','経費','経費内訳'],...records.map(([date,r])=>[date,r.gross,r.net,r.customers,r.visitors,r.flyers,r.staff,r.expenses,r.expenseNote])];return '\uFEFF'+rows.map(row=>row.map(csvCell).join(',')).join('\r\n');}
+function csvFor(records){const rows=[['営業日','売り上げ(税込)','売り上げ(税抜)','客数（総合計）','来店人数','ビラ人数','出勤者','経費','経費内訳'],...records.map(([date,r])=>[date,r.gross,r.net,r.customers,r.visitors,r.flyers,r.staff,r.expenses,r.expenseNote])];return '\uFEFF'+rows.map(row=>row.map(csvCell).join(',')).join('\r\n');}
 el('export').addEventListener('click',()=>{const records=monthRecords();if(!records.length){el('historyMessage').textContent='出力する日報がありません。';return;}const url=URL.createObjectURL(new Blob([csvFor(records)],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='日報_'+el('historyMonth').value+'.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);el('historyMessage').textContent='CSVを作成しました。';});
 loadDate(selectedDate);
 </script>
